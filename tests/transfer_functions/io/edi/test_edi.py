@@ -11,8 +11,10 @@ import numpy as np
 #
 # =============================================================================
 import pytest
+from loguru import logger
 from pydantic import HttpUrl
 
+from mt_metadata import TF_EDI_CGG
 from mt_metadata.transfer_functions import TF
 from mt_metadata.transfer_functions.io.edi import EDI
 from mt_metadata.transfer_functions.io.edi.metadata import EMeasurement, HMeasurement
@@ -219,6 +221,180 @@ def _make_tf(with_tipper=False):
         tf.tipper = np.full((6, 1, 2), 0.1 + 0.0j)
         tf.tipper_error = np.full((6, 1, 2), 0.01)
     return tf
+
+
+class TestRotationAngleBlocks:
+    """A TROT or TROT.EXP block that differs from ZROT is reported and ZROT
+    is kept."""
+
+    EMPTY = 1.0e32
+
+    @staticmethod
+    def _write_rot(fn, zrot, blocks):
+        """Write an EDI with the given ZROT values, or no ZROT block if zrot
+        is None, and the given rotation blocks in place of its TROT block."""
+        _make_tf(with_tipper=True).write(fn=fn, file_type="edi")
+        out = []
+        block = None
+        for line in fn.read_text().splitlines():
+            if line.startswith(">"):
+                block = line[1:].split()[0].lower() if line[1:].split() else None
+                if block == "zrot" and zrot is None:
+                    continue
+                if block == "trot":
+                    for name, values in blocks.items():
+                        out.append(f">{name} // {len(values)}")
+                        out.append(" ".join(f"{v:.6E}" for v in values))
+                    continue
+            elif block == "zrot" and line.strip():
+                if zrot is None:
+                    continue
+                line = " ".join(f"{v:.6E}" for v in zrot)
+            elif block == "trot":
+                continue
+            out.append(line)
+        fn.write_text("\n".join(out) + "\n")
+
+    @staticmethod
+    def _read_with_warnings(fn):
+        messages = []
+        sink = logger.add(lambda m: messages.append(str(m)), level="WARNING")
+        try:
+            edi = EDI(fn=fn)
+        finally:
+            logger.remove(sink)
+        return edi, [m for m in messages if "TROT" in m]
+
+    def test_differing_trot_warns(self, tmp_path):
+        """Test that a TROT differing from ZROT warns once and ZROT is kept."""
+        fn = tmp_path / "rot_diff.edi"
+        self._write_rot(fn, [5.0] * 6, {"TROT": [7.0] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, 5.0)
+        assert len(warnings) == 1
+        assert (
+            "TROT differs from ZROT at 6 of 6 frequencies (TROT 7.0, ZROT 5.0)"
+            in warnings[0]
+        )
+        assert "keeping ZROT" in warnings[0]
+
+    def test_equal_trot_silent(self, tmp_path):
+        """Test that a TROT equal to ZROT gives no warning."""
+        fn = tmp_path / "rot_same.edi"
+        self._write_rot(fn, [5.0] * 6, {"TROT": [5.0] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, 5.0)
+        assert warnings == []
+
+    def test_differing_trot_exp_warns(self, tmp_path):
+        """Test that a TROT.EXP differing from ZROT warns and names TROT.EXP."""
+        fn = tmp_path / "rot_exp_diff.edi"
+        self._write_rot(fn, [5.0] * 6, {"TROT.EXP": [7.0] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, 5.0)
+        assert len(warnings) == 1
+        assert (
+            "TROT.EXP differs from ZROT at 6 of 6 frequencies "
+            "(TROT.EXP 7.0, ZROT 5.0)" in warnings[0]
+        )
+
+    def test_differing_angles_give_range(self, tmp_path):
+        """Test that the warning gives the range of each angle where they
+        differ."""
+        fn = tmp_path / "rot_exp_range.edi"
+        zrot = [-12.5, 0.0, 3.0, 45.25, 7.0, 7.0]
+        self._write_rot(fn, zrot, {"TROT.EXP": [0.0, 0.0, 0.0, 0.0, 7.0, 7.0]})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, zrot)
+        assert len(warnings) == 1
+        assert (
+            "TROT.EXP differs from ZROT at 3 of 6 frequencies "
+            "(TROT.EXP 0.0, ZROT -12.5 to 45.25)" in warnings[0]
+        )
+
+    def test_empty_trot_exp_silent(self, tmp_path):
+        """Test that a TROT.EXP holding the EMPTY value where ZROT is 0 is
+        read and gives no warning."""
+        fn = tmp_path / "rot_exp_empty.edi"
+        self._write_rot(fn, [0.0] * 6, {"TROT.EXP": [self.EMPTY] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert "trot.exp" in edi.data_dict
+        assert np.allclose(edi.rotation_angle, 0.0)
+        assert warnings == []
+
+    def test_empty_trot_exp_nonzero_zrot_silent(self, tmp_path):
+        """Test that a TROT.EXP holding the EMPTY value where ZROT is not 0
+        gives no warning."""
+        fn = tmp_path / "rot_exp_empty_zrot.edi"
+        self._write_rot(fn, [10.0] * 6, {"TROT.EXP": [self.EMPTY] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert "trot.exp" in edi.data_dict
+        assert np.allclose(edi.rotation_angle, 10.0)
+        assert warnings == []
+
+    def test_empty_entries_not_compared(self, tmp_path):
+        """Test that entries holding the EMPTY value in either block are left
+        out of the comparison and the count."""
+        fn = tmp_path / "rot_exp_part_empty.edi"
+        zrot = [self.EMPTY, 5.0, 5.0, 5.0, 5.0, 5.0]
+        trot = [9.0, self.EMPTY, 7.0, 7.0, 5.0, 5.0]
+        self._write_rot(fn, zrot, {"TROT.EXP": trot})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert len(warnings) == 1
+        assert (
+            "TROT.EXP differs from ZROT at 2 of 4 frequencies "
+            "(TROT.EXP 7.0, ZROT 5.0)" in warnings[0]
+        )
+
+    def test_unequal_lengths_warn_once(self, tmp_path):
+        """Test that a TROT.EXP whose length differs from ZROT gives one
+        warning naming both lengths and is not compared."""
+        fn = tmp_path / "rot_exp_short.edi"
+        self._write_rot(fn, [5.0] * 6, {"TROT.EXP": [5.0] * 3})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, 5.0)
+        assert len(warnings) == 1
+        assert "TROT.EXP has 3 values and ZROT has 6" in warnings[0]
+        assert "differs" not in warnings[0]
+
+    def test_no_zrot_silent(self, tmp_path):
+        """Test that a TROT.EXP is not compared when there is no ZROT block."""
+        fn = tmp_path / "rot_exp_no_zrot.edi"
+        self._write_rot(fn, None, {"TROT.EXP": [7.0] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert "trot.exp" in edi.data_dict
+        assert "zrot" not in edi.data_dict
+        assert np.allclose(edi.rotation_angle, 0.0)
+        assert warnings == []
+
+    def test_both_blocks_warn_once(self, tmp_path):
+        """Test that differing TROT and TROT.EXP blocks give one warning that
+        names both."""
+        fn = tmp_path / "rot_both.edi"
+        self._write_rot(fn, [0.0] * 6, {"TROT": [9.0] * 6, "TROT.EXP": [7.0] * 6})
+        edi, warnings = self._read_with_warnings(fn)
+
+        assert np.allclose(edi.rotation_angle, 0.0)
+        assert len(warnings) == 1
+        assert "TROT differs from ZROT" in warnings[0]
+        assert "TROT.EXP differs from ZROT" in warnings[0]
+
+    def test_cgg_trot_exp_silent(self):
+        """Test that the TROT.EXP block of the CGG example, equal to its ZROT,
+        is read and gives no warning."""
+        edi, warnings = self._read_with_warnings(TF_EDI_CGG)
+
+        assert np.allclose(edi.data_dict["trot.exp"], edi.rotation_angle)
+        assert warnings == []
 
 
 class TestAzimuthWriteTwice:
