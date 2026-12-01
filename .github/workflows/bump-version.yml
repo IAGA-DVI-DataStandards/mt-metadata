@@ -98,11 +98,13 @@ jobs:
 
       - name: Add comment to PR
         uses: actions/github-script@v7
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         with:
           script: |
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '🚀 Version bumped to **v${{ steps.version.outputs.version }}** and changelog updated. Ready to merge!'
+              body: `🚀 Version bumped to **v${process.env.VERSION}** and changelog updated. Ready to merge!`
             })
