@@ -125,6 +125,14 @@ class Prewhitening(MetadataBase):
             return ""
         return value
 
+    @field_validator("ar_order", "ma_order", mode="before")
+    @classmethod
+    def normalize_orders(cls, value):
+        """Accept 'none' as an alias for 0."""
+        if isinstance(value, str) and value.lower() == "none":
+            return 0
+        return value
+
     @field_validator("ar_coefficients", "ma_coefficients", mode="before")
     @classmethod
     def validate_coefficients(cls, value):
