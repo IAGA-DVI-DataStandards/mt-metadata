@@ -45,7 +45,6 @@ from mt_metadata.utils.validators import validate_attribute, validate_name
 
 from . import helpers, pydantic_helpers
 
-
 # =============================================================================
 #  Classes built by add_new_field, keyed by the class, name and field asked for
 # =============================================================================
