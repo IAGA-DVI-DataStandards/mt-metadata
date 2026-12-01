@@ -22,7 +22,7 @@ from enum import Enum
 from operator import itemgetter
 from pathlib import Path
 from threading import RLock
-from typing import Any, Mapping
+from typing import Any, Mapping, Union
 from xml.etree import cElementTree as et
 
 import numpy as np
@@ -44,6 +44,7 @@ from mt_metadata.utils.exceptions import MTSchemaError
 from mt_metadata.utils.validators import validate_attribute, validate_name
 
 from . import helpers, pydantic_helpers
+
 
 # =============================================================================
 #  Classes built by add_new_field, keyed by the class, name and field asked for
@@ -287,13 +288,71 @@ class DotNotationBaseModel(BaseModel):
         parts = attr_name.split(".")
         current = self
 
-        # Navigate to the deepest level
-        for part in parts[:-1]:
+        # Navigate to the deepest level, initializing None values as needed
+        for i, part in enumerate(parts[:-1]):
             if not hasattr(current, part):
                 raise AttributeError(
                     f"'{type(current).__name__}' has no attribute '{part}'"
                 )
-            current = getattr(current, part)
+            next_obj = getattr(current, part)
+
+            # If the intermediate value is None, we need to initialize it
+            # Get the type annotation from the field to know what to instantiate
+            if next_obj is None:
+                # Get the field type annotation from the parent class
+                if hasattr(current, "model_fields"):
+                    # Pydantic v2
+                    field_info = current.model_fields.get(part)
+                    if field_info:
+                        # Get the actual type, handling Optional/Union types
+                        field_type = field_info.annotation
+
+                        # Handle Union types (e.g., Prewhitening | None)
+                        # Check for both typing.Union and types.UnionType (Python 3.10+)
+                        origin = getattr(field_type, "__origin__", None)
+                        args = getattr(field_type, "__args__", None)
+
+                        # Handle types.UnionType (Python 3.10+ with | syntax)
+                        if hasattr(field_type, "__args__"):
+                            args = field_type.__args__
+                            # Find non-None type
+                            field_type = next(
+                                (arg for arg in args if arg is not type(None)), None
+                            )
+                            if field_type is None:
+                                raise AttributeError(
+                                    f"Cannot determine type for attribute '{part}' on '{type(current).__name__}'"
+                                )
+                        elif origin is Union:
+                            # Handle typing.Union
+                            args = getattr(field_type, "__args__", ())
+                            # Find non-None type
+                            field_type = next(
+                                (arg for arg in args if arg is not type(None)), None
+                            )
+                            if field_type is None:
+                                raise AttributeError(
+                                    f"Cannot determine type for attribute '{part}' on '{type(current).__name__}'"
+                                )
+
+                        # Try to instantiate with no arguments
+                        try:
+                            next_obj = field_type()
+                            setattr(current, part, next_obj)
+                        except Exception as e:
+                            raise AttributeError(
+                                f"Cannot initialize None attribute '{part}' on '{type(current).__name__}': {e}"
+                            )
+                    else:
+                        raise AttributeError(
+                            f"'{type(current).__name__}' attribute '{part}' has no field information"
+                        )
+                else:
+                    raise AttributeError(
+                        f"Cannot initialize None attribute '{part}' on '{type(current).__name__}'"
+                    )
+
+            current = next_obj
 
         # Set the final attribute
         setattr(current, parts[-1], attr_value)
