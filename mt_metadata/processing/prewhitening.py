@@ -1,7 +1,7 @@
 import json
-from typing import Annotated, Any
+from typing import Annotated
 
-from pydantic import Field, field_validator, model_validator, ValidationInfo
+from pydantic import Field, field_validator, model_validator
 
 from mt_metadata.base import MetadataBase
 from mt_metadata.common.enumerations import StrEnumerationBase
@@ -144,43 +144,24 @@ class Prewhitening(MetadataBase):
         return value
 
     @model_validator(mode="after")
-    def validate_arma_orders(self, info: ValidationInfo) -> "Prewhitening":
-        """Validate ARMA type constraints.
+    def validate_arma_constraints(self) -> "Prewhitening":
+        """Validate ARMA-specific constraints.
 
-        Only enforces ar_order >= 1 when explicitly provided during construction.
-        During runtime attribute updates, allows intermediate states.
+        Only enforces ma_order == 0 at all times. The ar_order >= 1 requirement
+        is a processing requirement, not a data constraint, and is validated
+        separately via validate_for_processing().
         """
-        if self.type == PrewhiteningTypeEnum.arma:
-            # Check if this is construction time (not an attribute assignment update)
-            # At construction, all provided fields are in input_data
-            # At runtime assignment, we're only updating one field at a time
-            is_construction = info.context is None or not info.context.get(
-                "_is_assignment", False
-            )
-
-            if self.ar_order < 1:
-                if is_construction:
-                    msg = "ARMA prewhitening requires ar_order to be at least 1"
-                    raise ValueError(msg)
-                # else: allow intermediate state during assignment
-
-            if self.ma_order != 0:
-                msg = "ARMA prewhitening currently supports only ma_order == 0"
-                raise NotImplementedError(msg)
+        if self.type == PrewhiteningTypeEnum.arma and self.ma_order != 0:
+            msg = "ARMA prewhitening currently supports only ma_order == 0"
+            raise NotImplementedError(msg)
         return self
 
-    def __setattr__(self, name: str, value: Any) -> None:
-        """Allow partial updates without full validation."""
-        if name in ("type", "ar_order", "ma_order"):
-            # For ARMA-related fields, bypass Pydantic validation
-            # and set directly to allow intermediate states
-            object.__setattr__(self, name, value)
-            # Apply field-level normalization for consistency
-            if name == "type" and isinstance(value, str):
-                try:
-                    object.__setattr__(self, name, PrewhiteningTypeEnum(value))
-                except (ValueError, KeyError):
-                    pass
-        else:
-            # For other fields, use normal Pydantic validation
-            super().__setattr__(name, value)
+    def validate_for_processing(self) -> None:
+        """Validate that this configuration is ready for ARMA processing.
+
+        Call this before using ARMA prewhitening to ensure ar_order >= 1.
+        Raises ValueError if ar_order is insufficient.
+        """
+        if self.type == PrewhiteningTypeEnum.arma and self.ar_order < 1:
+            msg = "ARMA prewhitening requires ar_order to be at least 1"
+            raise ValueError(msg)

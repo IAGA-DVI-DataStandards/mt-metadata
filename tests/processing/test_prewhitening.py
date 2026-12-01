@@ -52,8 +52,9 @@ def test_prewhitening_rejects_negative_orders(field_name):
 
 
 def test_prewhitening_rejects_arma_without_ar_order():
-    with pytest.raises(ValidationError, match="ar_order"):
-        Prewhitening(type=PrewhiteningTypeEnum.arma)
+    prewhitening = Prewhitening(type=PrewhiteningTypeEnum.arma)
+    with pytest.raises(ValueError, match="ar_order"):
+        prewhitening.validate_for_processing()
 
 
 def test_prewhitening_rejects_unsupported_arma_ma_order():
