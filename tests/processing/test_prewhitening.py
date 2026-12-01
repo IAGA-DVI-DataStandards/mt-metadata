@@ -59,3 +59,29 @@ def test_prewhitening_rejects_arma_without_ar_order():
 def test_prewhitening_rejects_unsupported_arma_ma_order():
     with pytest.raises(NotImplementedError, match="ma_order"):
         Prewhitening(type=PrewhiteningTypeEnum.arma, ar_order=1, ma_order=1)
+
+
+def test_prewhitening_accepts_none_string_for_ar_coefficients():
+    """Test that 'none' string is accepted for ar_coefficients and returns empty list."""
+    prewhitening = Prewhitening(ar_coefficients="none")
+    assert prewhitening.ar_coefficients == []
+
+
+def test_prewhitening_accepts_none_string_for_ma_coefficients():
+    """Test that 'none' string is accepted for ma_coefficients and returns empty list."""
+    prewhitening = Prewhitening(ma_coefficients="none")
+    assert prewhitening.ma_coefficients == []
+
+
+def test_prewhitening_accepts_none_case_insensitive_for_coefficients():
+    """Test that 'none' is case-insensitive for coefficient fields."""
+    prewhitening = Prewhitening(ar_coefficients="NONE", ma_coefficients="None")
+    assert prewhitening.ar_coefficients == []
+    assert prewhitening.ma_coefficients == []
+
+
+def test_prewhitening_accepts_json_string_for_coefficients():
+    """Test that valid JSON strings are still parsed correctly."""
+    prewhitening = Prewhitening(ar_coefficients="[0.8, -0.2]", ma_coefficients="[0.1]")
+    assert prewhitening.ar_coefficients == [0.8, -0.2]
+    assert prewhitening.ma_coefficients == [0.1]

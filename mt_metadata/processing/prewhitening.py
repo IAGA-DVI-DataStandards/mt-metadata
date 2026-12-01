@@ -130,6 +130,8 @@ class Prewhitening(MetadataBase):
     def validate_coefficients(cls, value):
         """Deserialize coefficient lists read from HDF5 attributes."""
         if isinstance(value, str):
+            if value.lower() == "none":
+                return []
             return json.loads(value)
         return value
 
