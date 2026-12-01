@@ -12,6 +12,27 @@ def test_prewhitening_defaults():
     assert prewhitening.ma_order == 0
 
 
+def test_prewhitening_accepts_none_string():
+    """Test that 'none' string is accepted as an alias for empty string."""
+    prewhitening = Prewhitening(type="none")
+    assert prewhitening.type == PrewhiteningTypeEnum.none
+    assert prewhitening.type.value == ""
+
+
+def test_prewhitening_accepts_none_case_insensitive():
+    """Test that 'none' is case-insensitive."""
+    prewhitening = Prewhitening(type="NONE")
+    assert prewhitening.type == PrewhiteningTypeEnum.none
+    assert prewhitening.type.value == ""
+
+
+def test_prewhitening_accepts_empty_string():
+    """Test backward compatibility with empty string."""
+    prewhitening = Prewhitening(type="")
+    assert prewhitening.type == PrewhiteningTypeEnum.none
+    assert prewhitening.type.value == ""
+
+
 def test_prewhitening_accepts_arma_orders():
     prewhitening = Prewhitening(
         type=PrewhiteningTypeEnum.arma,
