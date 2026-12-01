@@ -125,21 +125,43 @@ class Prewhitening(MetadataBase):
             return ""
         return value
 
+    @field_validator("ar_order", "ma_order", mode="before")
+    @classmethod
+    def normalize_orders(cls, value):
+        """Accept 'none' as an alias for 0."""
+        if isinstance(value, str) and value.lower() == "none":
+            return 0
+        return value
+
     @field_validator("ar_coefficients", "ma_coefficients", mode="before")
     @classmethod
     def validate_coefficients(cls, value):
         """Deserialize coefficient lists read from HDF5 attributes."""
         if isinstance(value, str):
+            if value.lower() == "none":
+                return []
             return json.loads(value)
         return value
 
     @model_validator(mode="after")
-    def validate_arma_orders(self) -> "Prewhitening":
-        """Validate the orders supported by the configured prewhitening type."""
-        if self.type == PrewhiteningTypeEnum.arma and self.ar_order < 1:
-            msg = "ARMA prewhitening requires ar_order to be at least 1"
-            raise ValueError(msg)
+    def validate_arma_constraints(self) -> "Prewhitening":
+        """Validate ARMA-specific constraints.
+
+        Only enforces ma_order == 0 at all times. The ar_order >= 1 requirement
+        is a processing requirement, not a data constraint, and is validated
+        separately via validate_for_processing().
+        """
         if self.type == PrewhiteningTypeEnum.arma and self.ma_order != 0:
             msg = "ARMA prewhitening currently supports only ma_order == 0"
             raise NotImplementedError(msg)
         return self
+
+    def validate_for_processing(self) -> None:
+        """Validate that this configuration is ready for ARMA processing.
+
+        Call this before using ARMA prewhitening to ensure ar_order >= 1.
+        Raises ValueError if ar_order is insufficient.
+        """
+        if self.type == PrewhiteningTypeEnum.arma and self.ar_order < 1:
+            msg = "ARMA prewhitening requires ar_order to be at least 1"
+            raise ValueError(msg)
