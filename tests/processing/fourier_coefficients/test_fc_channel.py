@@ -19,6 +19,7 @@ from mt_metadata.common import TimePeriod
 from mt_metadata.processing.fourier_coefficients.fc_channel import FCChannel
 from mt_metadata.processing.prewhitening import Prewhitening, PrewhiteningTypeEnum
 
+
 # =============================================================================
 # Fixtures
 # =============================================================================
@@ -554,6 +555,23 @@ class TestFCChannelEdgeCases:
         assert fc_channel.sample_rate_window_step == 1.0
         assert fc_channel.units == "counts"
         assert isinstance(fc_channel.time_period, TimePeriod)
+        assert fc_channel.prewhitening.type == PrewhiteningTypeEnum.none
+        assert fc_channel.prewhitening.ar_coefficients == []
+
+    def test_legacy_prewhitening_input_maps_to_nested_metadata(self):
+        """Test legacy flat input is normalized without flat serialization."""
+        fc_channel = FCChannel(
+            prewhitening_type="ARMA",
+            prewhitening_fit_domain="full run",
+            prewhitening_response_convention="A(z) = 1 - sum(phi_k z^-k)",
+            prewhitening_ar_coefficients=[0.8, -0.2],
+            prewhitening_ma_coefficients=[],
+        )
+
+        assert fc_channel.prewhitening.type == PrewhiteningTypeEnum.arma
+        assert fc_channel.prewhitening.ar_order == 2
+        assert fc_channel.prewhitening.ar_coefficients == [0.8, -0.2]
+        assert "prewhitening_type" not in fc_channel.model_dump()
 
 
 class TestFCChannelIntegration:

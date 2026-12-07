@@ -16,6 +16,7 @@ from mt_metadata.common.units import get_unit_object
 from mt_metadata.features.feature_decimation_channel import FeatureDecimationChannel
 from mt_metadata.processing.prewhitening import Prewhitening, PrewhiteningTypeEnum
 
+
 # =====================================================
 # Fixtures
 # =====================================================
@@ -129,6 +130,23 @@ class TestFeatureDecimationChannelInitialization:
         assert default_decimation_channel.sample_rate_window_step == 1.0
         assert default_decimation_channel.units == "count"
         assert isinstance(default_decimation_channel.time_period, TimePeriod)
+        assert default_decimation_channel.prewhitening.type == PrewhiteningTypeEnum.none
+        assert default_decimation_channel.prewhitening.ar_coefficients == []
+
+    def test_legacy_prewhitening_input_maps_to_nested_metadata(self):
+        """Test legacy flat input is normalized without flat serialization."""
+        channel = FeatureDecimationChannel(
+            prewhitening_type="ARMA",
+            prewhitening_fit_domain="full run",
+            prewhitening_response_convention="A(z) = 1 - sum(phi_k z^-k)",
+            prewhitening_ar_coefficients=[0.8, -0.2],
+            prewhitening_ma_coefficients=[],
+        )
+
+        assert channel.prewhitening.type == PrewhiteningTypeEnum.arma
+        assert channel.prewhitening.ar_order == 2
+        assert channel.prewhitening.ar_coefficients == [0.8, -0.2]
+        assert "prewhitening_type" not in channel.model_dump()
 
     def test_inheritance_from_metadata_base(self, default_decimation_channel):
         """Test that FeatureDecimationChannel properly inherits from MetadataBase."""
