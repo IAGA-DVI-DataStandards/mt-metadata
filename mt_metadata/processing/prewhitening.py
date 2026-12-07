@@ -14,6 +14,40 @@ class PrewhiteningTypeEnum(StrEnumerationBase):
     other = "other"
 
 
+def map_legacy_applied_prewhitening_fields(values):
+    """Map legacy flat applied-filter fields to nested prewhitening metadata."""
+    if not isinstance(values, dict):
+        return values
+
+    values = values.copy()
+    legacy_values = {
+        "type": values.pop("prewhitening_type", None),
+        "fit_domain": values.pop("prewhitening_fit_domain", None),
+        "response_convention": values.pop("prewhitening_response_convention", None),
+        "ar_coefficients": values.pop("prewhitening_ar_coefficients", None),
+        "ma_coefficients": values.pop("prewhitening_ma_coefficients", None),
+    }
+    legacy_values = {
+        key: value for key, value in legacy_values.items() if value is not None
+    }
+    if "ar_coefficients" in legacy_values and "ar_order" not in legacy_values:
+        legacy_values["ar_order"] = len(legacy_values["ar_coefficients"])
+    if "ma_coefficients" in legacy_values and "ma_order" not in legacy_values:
+        legacy_values["ma_order"] = len(legacy_values["ma_coefficients"])
+
+    if legacy_values:
+        prewhitening = values.get("prewhitening")
+        if prewhitening is None:
+            prewhitening = {}
+        elif isinstance(prewhitening, Prewhitening):
+            prewhitening = prewhitening.model_dump()
+        else:
+            prewhitening = prewhitening.copy()
+        prewhitening.update(legacy_values)
+        values["prewhitening"] = prewhitening
+    return values
+
+
 class Prewhitening(MetadataBase):
     """Configuration and applied-filter metadata for prewhitening."""
 
