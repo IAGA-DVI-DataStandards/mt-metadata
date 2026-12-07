@@ -140,6 +140,7 @@ class EDI:
             "zrot",
             "rhorot",
             "trot",
+            "trot.exp",
         ]
 
         self._channel_skip_list = [
@@ -364,6 +365,7 @@ class EDI:
         """
 
         data_dict = {}
+        empty_index = {}
         data_find = False
         for line in data_lines:
             line = line.strip()
@@ -375,6 +377,7 @@ class EDI:
                 if key in self._accepted_keys:
                     data_find = True
                     data_dict[key] = []
+                    empty_index[key] = []
                 else:
                     data_find = False
             elif data_find and ">" not in line and "!" not in line:
@@ -387,6 +390,7 @@ class EDI:
                         d_lines[ii] = float(dd)
                         if d_lines[ii] == self.Header.empty:
                             d_lines[ii] = 0.0
+                            empty_index[key].append(len(data_dict[key]) + ii)
                     except ValueError:
                         d_lines[ii] = 0.0
                 data_dict[key] += d_lines
@@ -459,6 +463,60 @@ class EDI:
                 self.rotation_angle = np.array(data_dict["rhorot"])
             except KeyError:
                 self.rotation_angle = np.zeros_like(self.frequency)
+
+        self._check_rotation_blocks(data_dict, empty_index)
+
+    def _check_rotation_blocks(
+        self, data_dict: dict, empty_index: dict[str, list[int]]
+    ) -> None:
+        """
+        Warn when a TROT or TROT.EXP block differs from ZROT.
+
+        The EDI object, like the TF object, holds one rotation angle, the
+        impedance one (ZROT), so a TROT or TROT.EXP block that differs is not
+        kept. Entries holding the EMPTY value in either block are not
+        compared, and nothing is compared when there is no ZROT block.
+
+        :param data_dict: data blocks read from the file
+        :type data_dict: dict
+
+        :param empty_index: positions of the EMPTY values in each block
+        :type empty_index: dict
+        """
+
+        def angle_range(values):
+            low = round(float(values.min()), 4) + 0.0
+            high = round(float(values.max()), 4) + 0.0
+            return f"{low}" if low == high else f"{low} to {high}"
+
+        if "zrot" not in data_dict or data_dict["zrot"].size == 0:
+            return
+        zrot = data_dict["zrot"]
+        messages = []
+        for key in ["trot", "trot.exp"]:
+            if key not in data_dict or data_dict[key].size == 0:
+                continue
+            trot = data_dict[key]
+            name = key.upper()
+            if trot.size != zrot.size:
+                messages.append(
+                    f"{name} has {trot.size} values and ZROT has {zrot.size}, "
+                    "so they are not compared"
+                )
+                continue
+            compared = np.ones(zrot.size, dtype=bool)
+            compared[empty_index.get(key, [])] = False
+            compared[empty_index.get("zrot", [])] = False
+            differ = compared & ~np.isclose(trot, zrot)
+            if differ.any():
+                messages.append(
+                    f"{name} differs from ZROT at {differ.sum()} of "
+                    f"{compared.sum()} frequencies ({name} "
+                    f"{angle_range(trot[differ])}, ZROT "
+                    f"{angle_range(zrot[differ])})"
+                )
+        if messages:
+            self.logger.warning("; ".join(messages) + "; keeping ZROT")
 
     def _read_spectra(
         self,

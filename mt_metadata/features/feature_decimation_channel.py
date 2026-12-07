@@ -3,12 +3,16 @@
 # =====================================================
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from mt_metadata.base import MetadataBase
 from mt_metadata.common import TimePeriod
 from mt_metadata.common.units import get_unit_object
-from mt_metadata.processing.prewhitening import Prewhitening, PrewhiteningTypeEnum
+from mt_metadata.processing.prewhitening import (
+    map_legacy_applied_prewhitening_fields,
+    Prewhitening,
+    PrewhiteningTypeEnum,
+)
 
 
 # =====================================================
@@ -112,18 +116,24 @@ class FeatureDecimationChannel(MetadataBase):
     ]
 
     prewhitening: Annotated[
-        Prewhitening | None,
+        Prewhitening,
         Field(
-            default=None,
+            default_factory=lambda: Prewhitening(type=PrewhiteningTypeEnum.none),
             description="Prewhitening configuration and applied-filter metadata",
             alias=None,
             json_schema_extra={
                 "units": None,
-                "required": False,
+                "required": True,
                 "examples": ["Prewhitening()"],
             },
         ),
     ]
+
+    @model_validator(mode="before")
+    @classmethod
+    def map_legacy_prewhitening_fields(cls, values):
+        """Map legacy flat fields to nested prewhitening metadata."""
+        return map_legacy_applied_prewhitening_fields(values)
 
     @field_validator("units", mode="before")
     @classmethod
@@ -139,17 +149,14 @@ class FeatureDecimationChannel(MetadataBase):
             raise KeyError(error)
 
     def _update_legacy_prewhitening(self, **updates) -> None:
-        prewhitening = self.prewhitening or Prewhitening(type=PrewhiteningTypeEnum.none)
         object.__setattr__(
-            self,
-            "prewhitening",
-            prewhitening.model_copy(update=updates),
+            self, "prewhitening", self.prewhitening.model_copy(update=updates)
         )
 
     @property
     def prewhitening_type(self) -> str:
         """Deprecated compatibility view of ``prewhitening.type``."""
-        return self.prewhitening.type.value if self.prewhitening else ""
+        return self.prewhitening.type.value
 
     @prewhitening_type.setter
     def prewhitening_type(self, value: str | PrewhiteningTypeEnum) -> None:
@@ -158,7 +165,7 @@ class FeatureDecimationChannel(MetadataBase):
     @property
     def prewhitening_fit_domain(self) -> str:
         """Deprecated compatibility view of ``prewhitening.fit_domain``."""
-        return self.prewhitening.fit_domain if self.prewhitening else ""
+        return self.prewhitening.fit_domain
 
     @prewhitening_fit_domain.setter
     def prewhitening_fit_domain(self, value: str) -> None:
@@ -167,7 +174,7 @@ class FeatureDecimationChannel(MetadataBase):
     @property
     def prewhitening_response_convention(self) -> str:
         """Deprecated compatibility view of ``prewhitening.response_convention``."""
-        return self.prewhitening.response_convention if self.prewhitening else ""
+        return self.prewhitening.response_convention
 
     @prewhitening_response_convention.setter
     def prewhitening_response_convention(self, value: str) -> None:
@@ -176,7 +183,7 @@ class FeatureDecimationChannel(MetadataBase):
     @property
     def prewhitening_ar_coefficients(self) -> list[float]:
         """Deprecated compatibility view of ``prewhitening.ar_coefficients``."""
-        return self.prewhitening.ar_coefficients if self.prewhitening else []
+        return self.prewhitening.ar_coefficients
 
     @prewhitening_ar_coefficients.setter
     def prewhitening_ar_coefficients(self, value: list[float]) -> None:
@@ -188,7 +195,7 @@ class FeatureDecimationChannel(MetadataBase):
     @property
     def prewhitening_ma_coefficients(self) -> list[float]:
         """Deprecated compatibility view of ``prewhitening.ma_coefficients``."""
-        return self.prewhitening.ma_coefficients if self.prewhitening else []
+        return self.prewhitening.ma_coefficients
 
     @prewhitening_ma_coefficients.setter
     def prewhitening_ma_coefficients(self, value: list[float]) -> None:
