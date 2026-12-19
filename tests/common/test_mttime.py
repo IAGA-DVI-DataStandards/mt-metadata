@@ -489,6 +489,18 @@ def test_calculate_leap_seconds(subtests):
         (1981, 7, 1, 1),
         (2017, 1, 1, 18),
         (2025, 1, 1, 18),
+        # the last day before the leap seconds of June 2012 and December
+        # 2016, and the day after the June 2012 one
+        (2012, 6, 30, 15),
+        (2012, 7, 1, 16),
+        (2016, 12, 31, 17),
+        # inside the last entry, the old end of the table, the day before the
+        # new end, the new end, and past the table
+        (2026, 11, 8, 18),
+        (2026, 12, 31, 18),
+        (2027, 6, 30, 18),
+        (2027, 7, 1, 18),
+        (2030, 1, 1, 18),
     ]
 
     for year, month, day, expected in test_cases:
