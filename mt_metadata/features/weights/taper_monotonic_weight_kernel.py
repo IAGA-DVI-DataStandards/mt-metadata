@@ -4,7 +4,6 @@
 from typing import Annotated
 
 import numpy as np
-from numpy._typing import NDArray
 from pydantic import Field
 
 from mt_metadata.common.enumerations import StrEnumerationBase
@@ -43,7 +42,7 @@ class TaperMonotonicWeightKernel(MonotonicWeightKernel):
         ),
     ]
 
-    def _normalize(self, values: NDArray) -> NDArray:
+    def _normalize(self, values: np.typing.NDArray) -> np.typing.NDArray:
         """
         Normalize input values to the [0, 1] interval based on the transition bounds and threshold direction.
 
@@ -92,7 +91,7 @@ class TaperMonotonicWeightKernel(MonotonicWeightKernel):
         else:
             raise ValueError(f"Unknown threshold direction: {direction}")
 
-    def evaluate(self, values: NDArray) -> NDArray:
+    def evaluate(self, values: np.typing.NDArray) -> np.typing.NDArray:
         x = self._normalize(values)
         taper = self.half_window_style
         if taper == "rectangle":

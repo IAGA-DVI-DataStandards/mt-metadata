@@ -6,7 +6,6 @@ from typing import Annotated
 
 import numpy as np
 from loguru import logger
-from numpy._typing import NDArray
 from pydantic import Field
 
 from mt_metadata.features.weights.monotonic_weight_kernel import MonotonicWeightKernel
@@ -68,7 +67,7 @@ class ActivationMonotonicWeightKernel(MonotonicWeightKernel):
         ),
     ]
 
-    def _normalize(self, values: NDArray) -> NDArray:
+    def _normalize(self, values: np.typing.NDArray) -> np.typing.NDArray:
         """
         Normalize input values to the [0, 1] interval for activation kernels, supporting infinite bounds and respecting threshold direction.
 
@@ -90,13 +89,13 @@ class ActivationMonotonicWeightKernel(MonotonicWeightKernel):
         logger.warning(msg + "Returning 0.5 for all values.")
         return np.full_like(values, 0.5)
 
-    def evaluate(self, values: NDArray) -> NDArray:
+    def evaluate(self, values: np.typing.NDArray) -> np.typing.NDArray:
         """
         Evaluate the activation function for the given input values.
 
         Parameters
         ----------
-        values : NDArray
+        values : np.typing.NDArray
             Input values to be evaluated.
 
         Returns
