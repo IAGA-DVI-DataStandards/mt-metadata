@@ -4,7 +4,6 @@
 from typing import Annotated
 
 import numpy as np
-from numpy._typing._array_like import NDArray
 from pydantic import computed_field, Field
 
 from mt_metadata.common.enumerations import StrEnumerationBase
@@ -111,7 +110,7 @@ class MonotonicWeightKernel(Base):
         ub = float(self.transition_upper_bound)
         return np.isfinite(lb) and np.isfinite(ub)
 
-    def _normalize(self, values: NDArray) -> NDArray:
+    def _normalize(self, values: np.typing.NDArray) -> np.typing.NDArray:
         """
         Normalize input values to the [0, 1] interval based on finite transition bounds.
 

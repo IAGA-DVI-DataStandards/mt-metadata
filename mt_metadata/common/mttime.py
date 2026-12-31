@@ -57,10 +57,12 @@ leap_second_dict = {
     12: {"min": datetime.date(1997, 7, 1), "max": datetime.date(1999, 1, 1)},
     13: {"min": datetime.date(1999, 1, 1), "max": datetime.date(2006, 1, 1)},
     14: {"min": datetime.date(2006, 1, 1), "max": datetime.date(2009, 1, 1)},
-    15: {"min": datetime.date(2009, 1, 1), "max": datetime.date(2012, 6, 30)},
+    15: {"min": datetime.date(2009, 1, 1), "max": datetime.date(2012, 7, 1)},
     16: {"min": datetime.date(2012, 7, 1), "max": datetime.date(2015, 7, 1)},
-    17: {"min": datetime.date(2015, 7, 1), "max": datetime.date(2016, 12, 31)},
-    18: {"min": datetime.date(2017, 1, 1), "max": datetime.date(2026, 12, 31)},
+    17: {"min": datetime.date(2015, 7, 1), "max": datetime.date(2017, 1, 1)},
+    # IERS Bulletin C 72 (6 July 2026): no leap second at the end of December
+    # 2026, so 18 s holds until at least 2027-07-01.
+    18: {"min": datetime.date(2017, 1, 1), "max": datetime.date(2027, 7, 1)},
 }
 
 
@@ -88,8 +90,9 @@ def calculate_leap_seconds(year: int, month: int, day: int) -> int:
     Raises
     ------
     ValueError
-        If the date is outside the defined leap second range
-        (1981-07-01 to 2026-12-31).
+        If the date is before the start of the table (1980-01-01). A date
+        past the end of the table returns the last known value with a
+        warning.
 
     Notes
     -----
@@ -125,7 +128,7 @@ def calculate_leap_seconds(year: int, month: int, day: int) -> int:
     max_key = max(leap_second_dict.keys())
     # check to see if the given date is after the last known leap second change
     # if it is return the last known leap second value.
-    if given_date > leap_second_dict[max_key]["max"]:
+    if given_date >= leap_second_dict[max_key]["max"]:
         logger.warning(
             f"Date of {given_date} is after the last date for estimating leap seconds ({leap_second_dict[max_key]['max']}). "
             f"Returning value of {max_key} leap seconds."
@@ -143,7 +146,7 @@ def calculate_leap_seconds(year: int, month: int, day: int) -> int:
 
     raise ValueError(
         f"Leap seconds not defined for date {year}-{month:02d}-{day:02d}. "
-        "Leap seconds are defined from 1981-07-01 to 2026-07-01."
+        f"Leap seconds are defined from {leap_second_dict[0]['min']}."
     )
 
 
